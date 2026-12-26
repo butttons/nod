@@ -1,0 +1,18 @@
+# Local development overrides (copy to .dev.vars; never commit .dev.vars)
+DEV_BYPASS_AUTH=true
+
+# Agent CLI / MCP bearer token (optional in dev when DEV_BYPASS_AUTH=true)
+# NOD_API_TOKEN=change-me
+
+# Cloudflare Access JWT verification (for human UI in production)
+# CF_ACCESS_TEAM_DOMAIN=yourteam.cloudflareaccess.com
+# CF_ACCESS_AUD=your-application-audience-tag
+
+# Cloudflare Access Service Token (optional extra check on top of Access edge)
+# CF_ACCESS_SERVICE_CLIENT_ID=your-client-id.access
+# CF_ACCESS_SERVICE_CLIENT_SECRET=your-client-secret
+
+# Web Push VAPID keys (base64url raw EC P-256 public key & PKCS#8 or raw scalar private key)
+# VAPID_PUBLIC_KEY=
+# VAPID_PRIVATE_KEY=
+# VAPID_SUBJECT=mailto:admin@example.com

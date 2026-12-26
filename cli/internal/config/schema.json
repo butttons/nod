@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nod.example.com/schemas/config.schema.json",
+  "title": "nod configuration",
+  "description": "Configuration file for the nod CLI, MCP server, and host bridge (~/.config/nod/config.jsonc).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional JSON Schema reference."
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "description": "Base URL of the nod Worker API (e.g. https://nod.example.com or http://127.0.0.1:8787). Env override: NOD_URL."
+    },
+    "api_token": {
+      "type": "string",
+      "description": "Bearer token sent in Authorization header. Env override: NOD_API_TOKEN."
+    },
+    "cf_access_client_id": {
+      "type": "string",
+      "description": "Cloudflare Access service token client ID. Env override: NOD_CF_ACCESS_CLIENT_ID or CF_ACCESS_CLIENT_ID."
+    },
+    "cf_access_client_secret": {
+      "type": "string",
+      "description": "Cloudflare Access service token client secret. Env override: NOD_CF_ACCESS_CLIENT_SECRET or CF_ACCESS_CLIENT_SECRET."
+    },
+    "host": {
+      "type": "string",
+      "description": "Optional override for os.Hostname(). Env override: NOD_HOST."
+    },
+    "hooks": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional shell command templates run by `nod bridge` when decisions are answered.",
+      "properties": {
+        "on_pin": {
+          "type": "string",
+          "description": "Shell command template run when a decision answer requests pinning. Supports {{summary}}, {{ttl}}, {{decision_id}}, {{choice}}, {{question}}, {{freeform}}."
+        },
+        "on_wake": {
+          "type": "string",
+          "description": "Shell command template run when a decision answer requests waking the originating agent. Supports {{server_id}}, {{agent_id}}, {{decision_id}}, {{answer}}, {{host}}."
+        }
+      }
+    }
+  }
+}

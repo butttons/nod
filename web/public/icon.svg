@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1a1a18"/>
+      <stop offset="100%" stop-color="#0d0d0c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="52%" cy="56%" r="42%">
+      <stop offset="0%" stop-color="#f2a93b" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#f2a93b" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#glow)"/>
+  <rect x="16" y="16" width="480" height="480" rx="112" stroke="#f6f3ec" stroke-opacity="0.14" stroke-width="4"/>
+  <!-- n -->
+  <path d="M84 304V202H116V220C125 206 140 198 158 198C186 198 202 216 202 246V304H170V251C170 234 161 224 146 224C129 224 116 236 116 254V304H84Z" fill="#f6f3ec"/>
+  <!-- dipped amber o (the nod) -->
+  <circle cx="262" cy="274" r="39" stroke="#f2a93b" stroke-width="28"/>
+  <!-- d -->
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M396 154H428V304H397V287C388 299 374 308 355 308C325 308 304 284 304 252C304 220 325 196 355 196C373 196 387 204 396 216V154ZM364 224C346 224 335 236 335 252C335 268 346 280 364 280C382 280 396 268 396 252C396 236 382 224 364 224Z" fill="#f6f3ec"/>
+  <!-- emerald live dot -->
+  <circle cx="430" cy="86" r="14" fill="#5abf92"/>
+</svg>

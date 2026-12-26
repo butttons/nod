@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nod",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Production route (optional custom domain — uncomment and configure zone when deploying):
+  // "routes": [{ "pattern": "nod.example.com", "custom_domain": true }],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "NOD_HUB",
+        "class_name": "NodHub"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["NodHub"]
+    }
+  ],
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/v1/*", "/.well-known/*"]
+  },
+  "vars": {
+    // Keep "false" in production; set DEV_BYPASS_AUTH="true" in .dev.vars for local dev.
+    "DEV_BYPASS_AUTH": "false"
+  }
+}

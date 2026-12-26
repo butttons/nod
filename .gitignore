@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+web/dist/
+worker/.wrangler/
+worker/dist/
+bin/
+*.exe
+
+# Env & secrets
+.env
+.env.*
+.dev.vars
+!.dev.vars.example
+
+# OS & editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
+coverage/

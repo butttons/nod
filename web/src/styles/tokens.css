@@ -1,0 +1,382 @@
+/* nod: shared tokens + base primitives (exact match to Napkin source of truth).
+   Amber = needs you. Emerald = live / resumed. Everything else is one warm grey family. */
+:root {
+  color-scheme: dark;
+  --bg: #111110;
+  --rail: #0d0d0c;
+  --surface: #1a1a18;
+  --raised: #242421;
+  --well: #0c0c0b;
+  --line: rgba(255, 248, 235, 0.085);
+  --line-strong: rgba(255, 248, 235, 0.17);
+  --text: #f6f3ec;
+  --text-2: #aeaaa1;
+  --text-3: #8d897f;
+  --amber: #f2a93b;
+  --amber-ink: #1d1303;
+  --amber-wash: rgba(242, 169, 59, 0.10);
+  --amber-line: rgba(242, 169, 59, 0.55);
+  --green: #5abf92;
+  --green-wash: rgba(90, 191, 146, 0.11);
+  --red: #e58f79;
+  --red-wash: rgba(229, 143, 121, 0.10);
+  --bone: #e9e6de;
+  --bone-ink: #161614;
+  --r-s: 6px;
+  --r-m: 10px;
+  --r-l: 14px;
+  --ask: "Bricolage Grotesque", sans-serif;
+  --sans: "Instrument Sans", sans-serif;
+  --mono: "IBM Plex Mono", monospace;
+  --lift: 0 1px 0 rgba(255, 248, 235, 0.05) inset, 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  height: 100dvh;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 400 14px/20px var(--sans);
+  font-synthesis: none;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  text-align: left;
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+  button:active {
+    transform: none;
+  }
+}
+
+svg {
+  display: block;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.clip {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* wordmark: the o dips, like a nod */
+.mark {
+  font-family: var(--ask);
+  font-weight: 700;
+  font-size: 29px;
+  line-height: 32px;
+  letter-spacing: -0.03em;
+  color: var(--text);
+  user-select: none;
+}
+
+.mark i {
+  font-style: normal;
+  color: var(--amber);
+  display: inline-block;
+  transform: translateY(3px);
+}
+
+/* LEDs */
+.led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #57544d;
+  flex: none;
+  display: inline-block;
+}
+
+.led.on {
+  background: var(--green);
+}
+
+.led.wait {
+  background: var(--amber);
+}
+
+.led.off {
+  background: var(--red);
+}
+
+.pulse {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.leds {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.dot {
+  font-style: normal;
+  margin: 0 5px;
+  opacity: 0.7;
+}
+
+.state {
+  font: 600 12px/16px var(--sans);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.state.block {
+  color: var(--amber);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: 400 11px/16px var(--mono);
+  letter-spacing: 0.02em;
+  word-spacing: -0.15em;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.line svg {
+  width: 10px;
+  height: 10px;
+  opacity: 0.8;
+}
+
+/* segmented filter */
+.seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-m);
+  background: var(--well);
+  border: 1px solid var(--line);
+}
+
+.seg button {
+  flex: 1;
+  height: 36px;
+  border-radius: 7px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.seg .is-on {
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: var(--lift);
+}
+
+.seg span {
+  color: var(--text-3);
+  margin-left: 4px;
+}
+
+.seg .is-on span {
+  color: var(--text-2);
+}
+
+/* diff */
+.diff {
+  background: var(--well);
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  overflow: hidden;
+}
+
+.diff header {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  color: var(--text-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.diff header .add {
+  color: var(--green);
+}
+
+.diff header .del {
+  color: var(--red);
+}
+
+.diff pre {
+  font: 400 12px/20px var(--mono);
+  padding: 6px 0;
+  color: var(--text-2);
+  overflow-x: auto;
+  margin: 0;
+}
+
+.diff pre span {
+  display: block;
+  padding: 0 12px;
+  white-space: pre;
+}
+
+.diff .a {
+  background: var(--green-wash);
+  color: #a5dfc4;
+}
+
+.diff .d {
+  background: var(--red-wash);
+  color: #efb5a5;
+}
+
+/* switch + primary key */
+.switch {
+  width: 42px;
+  height: 26px;
+  border-radius: 13px;
+  background: #3a3934;
+  padding: 3px;
+  display: flex;
+  justify-content: flex-start;
+  flex: none;
+  transition: background-color 0.16s ease;
+}
+
+.switch.is-on {
+  background: var(--green);
+  justify-content: flex-end;
+}
+
+.switch i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.send {
+  height: 50px;
+  border-radius: var(--r-m);
+  background: var(--amber);
+  color: var(--amber-ink);
+  font-weight: 600;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) inset, 0 -2px 0 rgba(90, 50, 0, 0.28) inset,
+    0 2px 4px rgba(0, 0, 0, 0.4);
+}
+
+.icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-m);
+  color: var(--text-2);
+  flex: none;
+}
+
+.icon:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+input::placeholder {
+  color: var(--text-3);
+  opacity: 1;
+}
+
+kbd {
+  font: 500 11px/16px var(--mono);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--text-2);
+  background: var(--raised);
+}
+
+kbd svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2;
+}
