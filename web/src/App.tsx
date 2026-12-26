@@ -39,7 +39,7 @@ export function App() {
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [agents, setAgents] = useState<AgentNode[]>([]);
   const [hosts, setHosts] = useState<HostInfo[]>([]);
-  const [isDemo, setIsDemo] = useState(demoRequested);
+  const [isDemo] = useState(demoRequested);
   const [wsState, setWsState] = useState<WsState>('connecting');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -66,16 +66,6 @@ export function App() {
       setToast((curr) => (curr?.id === id ? null : curr));
     }, 3000);
   }, []);
-
-  const loadDemo = useCallback(() => {
-    const demo = createDemoData();
-    setDecisions(demo.decisions);
-    setAgents(demo.agents);
-    setHosts(demo.hosts);
-    setIsDemo(true);
-    setSelectedId(demo.decisions[0]?.id ?? null);
-    showToast('Loaded demo data', 'ok');
-  }, [showToast]);
 
   // Live 1s timer tick for elapsed counters
   useEffect(() => {
@@ -130,7 +120,7 @@ export function App() {
       })
       .catch(() => {
         if (cancelled) return;
-        // Keep clean empty state with Load demo data button when backend isn't running
+        // Keep clean empty state when backend isn't reachable
       });
 
     return () => {
@@ -263,7 +253,14 @@ export function App() {
     async (decision: Decision, payload: AnswerPayload) => {
       const prevDecisions = decisions;
       const nowIso = new Date().toISOString();
-      const summary = payload.text || payload.label || payload.optionKey || 'Answered';
+      const choiceKeys =
+        payload.choiceKeys && payload.choiceKeys.length > 0
+          ? payload.choiceKeys
+          : payload.optionKey
+            ? [payload.optionKey]
+            : undefined;
+      const keyLabel = choiceKeys?.join(', ');
+      const summary = [keyLabel || payload.label, payload.text].filter(Boolean).join(' · ') || 'Answered';
 
       setDecisions((curr) =>
         curr.map((d) =>
@@ -275,7 +272,8 @@ export function App() {
                 resumedMs: 400,
                 answer: {
                   optionId: payload.optionId,
-                  optionKey: payload.optionKey,
+                  optionKey: keyLabel ?? payload.optionKey,
+                  choiceKeys,
                   label: payload.label,
                   text: payload.text,
                   pinned: payload.pin,
@@ -313,6 +311,7 @@ export function App() {
       handleSubmitAnswer(decision, {
         optionId,
         optionKey,
+        choiceKeys: [optionKey],
         label,
         pin: false,
       });
@@ -393,8 +392,6 @@ export function App() {
           allPendingCount={pendingAll.length}
           blockingCount={blockingCount}
           asyncCount={asyncCount}
-          isDemo={isDemo}
-          onLoadDemo={loadDemo}
           pushAvailable={pushAvailable}
           onEnablePush={handleEnablePush}
         />
@@ -428,7 +425,7 @@ export function App() {
               onFilterMode={setMobileFilterMode}
               onOpenLog={() => setMobileTab('log')}
               onSelectDecision={(id) => setMobileDetailId(id)}
-              onQuickPick={handleQuickPick}
+              onSubmitAnswer={handleSubmitAnswer}
               nowMs={nowMs}
               wsState={wsState}
               activeHostFilter={activeHostFilter}
@@ -436,8 +433,6 @@ export function App() {
               onClearFilters={handleClearFilters}
               blockingCount={blockingCount}
               allPendingCount={pendingAll.length}
-              isDemo={isDemo}
-              onLoadDemo={loadDemo}
               pushAvailable={pushAvailable}
               onEnablePush={handleEnablePush}
             />

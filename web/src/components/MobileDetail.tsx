@@ -19,37 +19,37 @@ export function MobileDetail({
   onSnooze,
   onSubmitAnswer,
 }: MobileDetailProps) {
-  const recommended = decision.options.find((o) => o.recommended) ?? decision.options[0];
-  const [selectedOptionId, setSelectedOptionId] = useState<string>(recommended?.id ?? '');
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [freeform, setFreeform] = useState('');
   const [pin, setPin] = useState(true);
 
   useEffect(() => {
-    const rec = decision.options.find((o) => o.recommended) ?? decision.options[0];
-    setSelectedOptionId(rec?.id ?? '');
+    setSelectedKeys([]);
     setFreeform('');
   }, [decision.id]);
 
+  const toggleKey = (key: string) => {
+    setSelectedKeys((curr) =>
+      curr.includes(key) ? curr.filter((k) => k !== key) : [...curr, key]
+    );
+  };
+
+  const canSend = selectedKeys.length > 0 || freeform.trim().length > 0;
+
   const handleSend = () => {
+    if (!canSend) return;
     const trimmed = freeform.trim();
-    if (trimmed) {
-      onSubmitAnswer(decision, {
-        text: trimmed,
-        pin,
-        pinTtl: pin ? 'forever' : undefined,
-      });
-      return;
-    }
-    const chosen = decision.options.find((o) => o.id === selectedOptionId) ?? decision.options[0];
-    if (chosen) {
-      onSubmitAnswer(decision, {
-        optionId: chosen.id,
-        optionKey: chosen.key,
-        label: chosen.label,
-        pin,
-        pinTtl: pin ? 'forever' : undefined,
-      });
-    }
+    const chosenOpts = decision.options.filter((o) => selectedKeys.includes(o.key));
+    const choiceKeys = chosenOpts.map((o) => o.key);
+    onSubmitAnswer(decision, {
+      choiceKeys: choiceKeys.length > 0 ? choiceKeys : undefined,
+      optionKey: choiceKeys.length > 0 ? choiceKeys.join(', ') : undefined,
+      optionId: chosenOpts.length === 1 ? chosenOpts[0].id : undefined,
+      label: chosenOpts.length > 0 ? chosenOpts.map((o) => o.label).join(' + ') : undefined,
+      text: trimmed || undefined,
+      pin,
+      pinTtl: pin ? 'forever' : undefined,
+    });
   };
 
   return (
@@ -102,20 +102,16 @@ export function MobileDetail({
         <DiffViewer diff={decision.context?.diff} mode="mobile" />
 
         {decision.options.length > 0 && (
-          <div className="opts" role="radiogroup" aria-label="Options">
+          <div className="opts" role="group" aria-label="Options">
             {decision.options.map((opt) => {
-              const isOn = selectedOptionId === opt.id && !freeform.trim();
+              const isOn = selectedKeys.includes(opt.key);
               return (
                 <button
                   key={opt.id}
                   type="button"
-                  role="radio"
-                  aria-checked={isOn}
+                  aria-pressed={isOn}
                   className={`opt ${isOn ? 'is-on' : ''}`}
-                  onClick={() => {
-                    setSelectedOptionId(opt.id);
-                    setFreeform('');
-                  }}
+                  onClick={() => toggleKey(opt.key)}
                 >
                   <span className="k">{opt.key}</span>
                   <span className="grow">
@@ -138,12 +134,12 @@ export function MobileDetail({
       <footer className="m-dock">
         <div className="m-reply">
           <input
-            aria-label="Reply"
-            placeholder="Or tell the agent something else…"
+            aria-label="Add a note or reply"
+            placeholder="Add a note or reply…"
             value={freeform}
             onChange={(e) => setFreeform(e.target.value)}
             onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && canSend) {
                 e.preventDefault();
                 handleSend();
               }
@@ -167,7 +163,7 @@ export function MobileDetail({
           type="button"
           className="send"
           onClick={handleSend}
-          disabled={!freeform.trim() && !selectedOptionId}
+          disabled={!canSend}
         >
           Send Nod
         </button>

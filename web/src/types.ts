@@ -50,6 +50,7 @@ export interface DecisionContext {
 export interface DecisionAnswer {
   optionId?: string;
   optionKey?: string;
+  choiceKeys?: string[];
   label?: string;
   text?: string;
   pinned?: boolean;
@@ -111,6 +112,7 @@ export interface HostInfo {
 export interface AnswerPayload {
   optionId?: string;
   optionKey?: string;
+  choiceKeys?: string[];
   label?: string;
   text?: string;
   pin?: boolean;

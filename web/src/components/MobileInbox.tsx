@@ -1,5 +1,5 @@
-import { Fragment } from 'react';
-import type { Decision, HostGroup, WsState } from '../types';
+import { Fragment, useState } from 'react';
+import type { AnswerPayload, Decision, HostGroup, WsState } from '../types';
 import { formatClockTime, formatCompactElapsed } from '../lib/time';
 import { BellIcon, CheckIcon, ChevronRight, ClockIcon } from './Icons';
 
@@ -11,7 +11,7 @@ interface MobileInboxProps {
   onFilterMode: (mode: 'blocking' | 'all') => void;
   onOpenLog: () => void;
   onSelectDecision: (id: string) => void;
-  onQuickPick: (decision: Decision, optionId: string, optionKey: string, label: string) => void;
+  onSubmitAnswer: (decision: Decision, payload: AnswerPayload) => void;
   nowMs: number;
   wsState: WsState;
   activeHostFilter: string | null;
@@ -19,10 +19,133 @@ interface MobileInboxProps {
   onClearFilters: () => void;
   blockingCount: number;
   allPendingCount: number;
-  isDemo: boolean;
-  onLoadDemo: () => void;
   pushAvailable: boolean;
   onEnablePush: () => void;
+}
+
+function MobileInboxCard({
+  decision: d,
+  nowMs,
+  onSelectDecision,
+  onSubmitAnswer,
+}: {
+  decision: Decision;
+  nowMs: number;
+  onSelectDecision: (id: string) => void;
+  onSubmitAnswer: (decision: Decision, payload: AnswerPayload) => void;
+}) {
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [freeform, setFreeform] = useState('');
+
+  const toggleKey = (key: string) => {
+    setSelectedKeys((curr) =>
+      curr.includes(key) ? curr.filter((k) => k !== key) : [...curr, key]
+    );
+  };
+
+  const canSend = selectedKeys.length > 0 || freeform.trim().length > 0;
+
+  const handleSend = () => {
+    if (!canSend) return;
+    const trimmed = freeform.trim();
+    const chosenOpts = d.options.filter((o) => selectedKeys.includes(o.key));
+    const choiceKeys = chosenOpts.map((o) => o.key);
+    onSubmitAnswer(d, {
+      choiceKeys: choiceKeys.length > 0 ? choiceKeys : undefined,
+      optionKey: choiceKeys.length > 0 ? choiceKeys.join(', ') : undefined,
+      optionId: chosenOpts.length === 1 ? chosenOpts[0].id : undefined,
+      label: chosenOpts.length > 0 ? chosenOpts.map((o) => o.label).join(' + ') : undefined,
+      text: trimmed || undefined,
+      pin: false,
+    });
+    setSelectedKeys([]);
+    setFreeform('');
+  };
+
+  return (
+    <article className="card">
+      <button
+        type="button"
+        className="card-tap"
+        onClick={() => onSelectDecision(d.id)}
+      >
+        <div className="src">
+          <div className="line">
+            {d.lineage.map((node, i) => (
+              <Fragment key={`${node.name}-${i}`}>
+                {i > 0 && <ChevronRight size={10} />}
+                <span>{node.host && i === 0 ? `${node.host} ${node.name}` : node.name}</span>
+              </Fragment>
+            ))}
+          </div>
+          <time className="num">
+            <span className={`state ${d.blocking ? 'block' : ''}`}>
+              {d.blocking ? 'Blocking' : 'Async'}
+            </span>
+            {' · '}
+            {formatCompactElapsed(d.createdAt, nowMs)}
+          </time>
+        </div>
+        <div className="mono src2 clip">
+          {d.host} · {d.repo} · {d.branch}
+        </div>
+        <h2 className="q">{d.question}</h2>
+      </button>
+
+      {d.options.length > 0 && (
+        <div className="picks" role="group" aria-label="Options">
+          {d.options.map((opt) => {
+            const isOn = selectedKeys.includes(opt.key);
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={isOn}
+                className={`pick ${isOn ? 'is-on' : ''}`}
+                onClick={() => toggleKey(opt.key)}
+              >
+                <span className="k">{opt.key}</span>
+                <span className="pick-body">
+                  <span className="pick-label">
+                    {opt.label}
+                    {opt.recommended ? <small> (Rec)</small> : null}
+                  </span>
+                  {opt.description && <span className="pick-desc">{opt.description}</span>}
+                </span>
+                <span className="pick-check" aria-hidden="true">
+                  {isOn && <CheckIcon size={11} style={{ strokeWidth: 3 }} />}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="card-compose">
+        <input
+          type="text"
+          aria-label="Add a note or reply"
+          placeholder="Add a note or reply…"
+          value={freeform}
+          onChange={(e) => setFreeform(e.target.value)}
+          onKeyDown={(e) => {
+            if ((e.metaKey || e.ctrlKey || e.key === 'Enter') && e.key === 'Enter' && canSend) {
+              e.preventDefault();
+              handleSend();
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="card-send"
+          disabled={!canSend}
+          onClick={handleSend}
+        >
+          Send Nod
+        </button>
+      </div>
+    </article>
+  );
 }
 
 export function MobileInbox({
@@ -33,7 +156,7 @@ export function MobileInbox({
   onFilterMode,
   onOpenLog,
   onSelectDecision,
-  onQuickPick,
+  onSubmitAnswer,
   nowMs,
   wsState,
   activeHostFilter,
@@ -41,8 +164,6 @@ export function MobileInbox({
   onClearFilters,
   blockingCount,
   allPendingCount,
-  isDemo,
-  onLoadDemo,
   pushAvailable,
   onEnablePush,
 }: MobileInboxProps) {
@@ -134,85 +255,23 @@ export function MobileInbox({
                 ? 'No waiting decisions match the current filter.'
                 : 'No agents waiting for a nod right now.'}
             </p>
-            {(activeHostFilter || activeAgentFilter) ? (
+            {(activeHostFilter || activeAgentFilter) && (
               <button type="button" className="btn-ghost" onClick={onClearFilters}>
                 Clear filter
               </button>
-            ) : (
-              !isDemo && (
-                <button type="button" className="btn-ghost" onClick={onLoadDemo}>
-                  Load demo data
-                </button>
-              )
             )}
           </div>
         ) : (
           <>
-            {decisions.map((d) => {
-              const isApprove = d.kind === 'approve';
-              return (
-                <article className="card" key={d.id}>
-                  <button
-                    type="button"
-                    className="card-tap"
-                    onClick={() => onSelectDecision(d.id)}
-                  >
-                    <div className="src">
-                      <div className="line">
-                        {d.lineage.map((node, i) => (
-                          <Fragment key={`${node.name}-${i}`}>
-                            {i > 0 && <ChevronRight size={10} />}
-                            <span>{node.host && i === 0 ? `${node.host} ${node.name}` : node.name}</span>
-                          </Fragment>
-                        ))}
-                      </div>
-                      <time className="num">
-                        <span className={`state ${d.blocking ? 'block' : ''}`}>
-                          {d.blocking ? 'Blocking' : 'Async'}
-                        </span>
-                        {' · '}
-                        {formatCompactElapsed(d.createdAt, nowMs)}
-                      </time>
-                    </div>
-                    <div className="mono src2 clip">
-                      {d.host} · {d.repo} · {d.branch}
-                    </div>
-                    <h2 className="q">{d.question}</h2>
-                  </button>
-
-                  {d.options.length > 0 && (
-                    <div className="picks">
-                      {d.options.slice(0, 3).map((opt, idx) => {
-                        const isPrimary = d.blocking && (opt.recommended || idx === 0);
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            className={`pick ${isPrimary ? 'pri' : ''}`}
-                            onClick={() => onQuickPick(d, opt.id, opt.key, opt.label)}
-                          >
-                            {isApprove && idx === 0 ? (
-                              <CheckIcon size={16} style={{ strokeWidth: 2.25 }} />
-                            ) : !isApprove ? (
-                              <span className="k">{opt.key}</span>
-                            ) : null}
-                            <span className="clip">
-                              {opt.shortLabel || opt.label}
-                              {opt.recommended && !isApprove && d.blocking ? (
-                                <>
-                                  {' '}
-                                  <small>(Rec)</small>
-                                </>
-                              ) : null}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </article>
-              );
-            })}
+            {decisions.map((d) => (
+              <MobileInboxCard
+                key={d.id}
+                decision={d}
+                nowMs={nowMs}
+                onSelectDecision={onSelectDecision}
+                onSubmitAnswer={onSubmitAnswer}
+              />
+            ))}
 
             {snoozed.map((d) => (
               <button

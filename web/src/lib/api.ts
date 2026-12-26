@@ -104,7 +104,29 @@ function parseOptions(raw: unknown): DecisionOption[] {
   });
 }
 
+function asObj(v: unknown): RawObj | null {
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as RawObj) : null;
+}
+
+function asNonEmptyStr(v: unknown): string | undefined {
+  return typeof v === 'string' && v.trim() ? v : undefined;
+}
+
 function parseLineage(raw: unknown, fallbackHost: string, fallbackAgent: string, fallbackBranch: string, blocking: boolean): LineageNode[] {
+  if (typeof raw === 'string' && raw.trim()) {
+    const parts = raw
+      .split(/\s*(?:>|→|›)\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length > 0) {
+      return parts.map((name, idx, arr) => ({
+        name,
+        host: idx === 0 ? fallbackHost : undefined,
+        branch: idx === arr.length - 1 ? fallbackBranch : undefined,
+        status: idx === arr.length - 1 && blocking ? 'waiting' : 'running',
+      }));
+    }
+  }
   if (Array.isArray(raw) && raw.length > 0) {
     return raw.map((item, idx, arr) => {
       if (typeof item === 'string') {
@@ -163,12 +185,18 @@ function parseAnswer(raw: unknown): DecisionAnswer | undefined {
   const ttlRaw = asStr(o.pinTtl ?? o.pin_ttl);
   const pinTtl: PinTtl | undefined =
     ttlRaw === '2d' || ttlRaw === '7d' || ttlRaw === 'forever' ? ttlRaw : undefined;
+  const rawChoiceKeys = o.choiceKeys ?? o.choice_keys;
+  const choiceKeys = Array.isArray(rawChoiceKeys)
+    ? rawChoiceKeys.filter((k): k is string => typeof k === 'string' && k.length > 0)
+    : undefined;
+  const explicitOptionKey = asStr(o.optionKey ?? o.option_key) || undefined;
   return {
     optionId: asStr(o.optionId ?? o.option_id) || undefined,
-    optionKey: asStr(o.optionKey ?? o.option_key) || undefined,
+    optionKey: explicitOptionKey ?? (choiceKeys && choiceKeys.length > 0 ? choiceKeys.join(', ') : undefined),
+    choiceKeys: choiceKeys && choiceKeys.length > 0 ? choiceKeys : undefined,
     label: asStr(o.label) || undefined,
     text: asStr(o.text ?? o.freeform) || undefined,
-    pinned: Boolean(o.pinned ?? o.pin),
+    pinned: Boolean(o.pinned ?? o.pin ?? o.pinToTape ?? o.pin_to_tape),
     pinTtl,
     answeredBy: asStr(o.answeredBy ?? o.answered_by) || undefined,
   };
@@ -176,10 +204,28 @@ function parseAnswer(raw: unknown): DecisionAnswer | undefined {
 
 export function normalizeDecision(raw: unknown): Decision {
   const o = (raw ?? {}) as RawObj;
-  const host = asStr(o.host, 'local');
-  const repo = asStr(o.repo, 'workspace');
-  const branch = asStr(o.branch, 'main');
-  const agentName = asStr(o.agentName ?? o.agent_name ?? o.agent, 'Agent');
+  const agentObj = asObj(o.agent);
+  const host = asNonEmptyStr(o.host) ?? asNonEmptyStr(agentObj?.host) ?? 'local';
+  const repo = asNonEmptyStr(o.repo) ?? asNonEmptyStr(agentObj?.repo) ?? 'workspace';
+  const branch = asNonEmptyStr(o.branch) ?? asNonEmptyStr(agentObj?.branch) ?? 'main';
+  const agentId =
+    asNonEmptyStr(o.agentId) ??
+    asNonEmptyStr(o.agent_id) ??
+    asNonEmptyStr(agentObj?.agentId) ??
+    asNonEmptyStr(agentObj?.agent_id);
+  const serverId =
+    asNonEmptyStr(o.serverId) ??
+    asNonEmptyStr(o.server_id) ??
+    asNonEmptyStr(agentObj?.serverId) ??
+    asNonEmptyStr(agentObj?.server_id);
+  const agentName =
+    asNonEmptyStr(o.agentName) ??
+    asNonEmptyStr(o.agent_name) ??
+    asNonEmptyStr(agentObj?.title) ??
+    asNonEmptyStr(agentObj?.name) ??
+    (typeof o.agent === 'string' ? asNonEmptyStr(o.agent) : undefined) ??
+    agentId ??
+    'Agent';
   const blocking =
     typeof o.blocking === 'boolean'
       ? o.blocking
@@ -198,7 +244,7 @@ export function normalizeDecision(raw: unknown): Decision {
   const links = parseLinks(ctxRaw.links ?? o.links);
 
   const options = parseOptions(o.options);
-  const lineage = parseLineage(o.lineage, host, agentName, branch, blocking);
+  const lineage = parseLineage(o.lineage ?? agentObj?.lineage, host, agentName, branch, blocking);
 
   return {
     id: asStr(o.id, crypto.randomUUID()),
@@ -222,9 +268,9 @@ export function normalizeDecision(raw: unknown): Decision {
     host,
     repo,
     branch,
-    agentId: asStr(o.agentId ?? o.agent_id) || undefined,
+    agentId,
     agentName,
-    serverId: asStr(o.serverId ?? o.server_id) || undefined,
+    serverId,
     lineage,
     options,
     context: diff || meta || payload !== undefined || links ? { diff, meta, payload, links } : undefined,
@@ -241,15 +287,15 @@ export function normalizeAgent(raw: unknown): AgentNode {
       : 'running';
   return {
     id: asStr(o.id ?? o.agentId ?? o.agent_id, crypto.randomUUID()),
-    name: asStr(o.name ?? o.agentName ?? o.agent_name, 'Agent'),
-    host: asStr(o.host, 'local'),
-    repo: asStr(o.repo) || undefined,
-    branch: asStr(o.branch) || undefined,
-    parentId: asStr(o.parentId ?? o.parent_id) || undefined,
+    name: asNonEmptyStr(o.name) ?? asNonEmptyStr(o.agentName) ?? asNonEmptyStr(o.agent_name) ?? asNonEmptyStr(o.title) ?? asNonEmptyStr(o.agentId) ?? 'Agent',
+    host: asNonEmptyStr(o.host) ?? 'local',
+    repo: asNonEmptyStr(o.repo),
+    branch: asNonEmptyStr(o.branch),
+    parentId: asNonEmptyStr(o.parentId) ?? asNonEmptyStr(o.parent_id) ?? asNonEmptyStr(o.parentAgentId) ?? asNonEmptyStr(o.parent_agent_id),
     depth: asNum(o.depth),
     status,
-    lastSeen: asStr(o.lastSeen ?? o.last_seen) || undefined,
-    serverId: asStr(o.serverId ?? o.server_id) || undefined,
+    lastSeen: asNonEmptyStr(o.lastSeen) ?? asNonEmptyStr(o.last_seen) ?? asNonEmptyStr(o.lastSeenAt) ?? asNonEmptyStr(o.last_seen_at),
+    serverId: asNonEmptyStr(o.serverId) ?? asNonEmptyStr(o.server_id),
   };
 }
 
@@ -296,17 +342,30 @@ export async function fetchDecisions(): Promise<{
 }
 
 export async function answerDecision(id: string, payload: AnswerPayload): Promise<DecisionAnswer | undefined> {
+  const choiceKeys =
+    payload.choiceKeys && payload.choiceKeys.length > 0
+      ? payload.choiceKeys
+      : payload.optionKey
+        ? [payload.optionKey]
+        : undefined;
+  const body: Record<string, unknown> = {
+    ...(choiceKeys ? { choiceKeys } : {}),
+    ...(payload.text !== undefined && payload.text !== '' ? { freeform: payload.text } : {}),
+    ...(payload.pin !== undefined ? { pin: payload.pin, pinToTape: payload.pin } : {}),
+    ...(payload.pinTtl !== undefined ? { pinTtl: payload.pinTtl } : {}),
+  };
   const res = await fetch(`/v1/decisions/${encodeURIComponent(id)}/answer`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
   });
   if (!res.ok) {
     throw new Error(`POST /v1/decisions/${id}/answer failed (${res.status})`);
   }
   try {
     const data = (await res.json()) as RawObj;
-    return parseAnswer(data.answer ?? data);
+    const dec = asObj(data.decision);
+    return parseAnswer(dec?.answer ?? data.answer ?? data);
   } catch {
     return undefined;
   }

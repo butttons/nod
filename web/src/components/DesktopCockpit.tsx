@@ -47,10 +47,128 @@ interface DesktopCockpitProps {
   allPendingCount: number;
   blockingCount: number;
   asyncCount: number;
-  isDemo: boolean;
-  onLoadDemo: () => void;
   pushAvailable: boolean;
   onEnablePush: () => void;
+}
+
+function DesktopQueueCard({
+  decision: d,
+  isSelected,
+  nowMs,
+  onSelectId,
+  onSubmitAnswer,
+}: {
+  decision: Decision;
+  isSelected: boolean;
+  nowMs: number;
+  onSelectId: (id: string) => void;
+  onSubmitAnswer: (decision: Decision, payload: AnswerPayload) => void;
+}) {
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [freeform, setFreeform] = useState('');
+
+  const toggleKey = (key: string) => {
+    setSelectedKeys((curr) =>
+      curr.includes(key) ? curr.filter((k) => k !== key) : [...curr, key]
+    );
+  };
+
+  const canSend = selectedKeys.length > 0 || freeform.trim().length > 0;
+
+  const handleSend = () => {
+    if (!canSend) return;
+    const trimmed = freeform.trim();
+    const chosenOpts = d.options.filter((o) => selectedKeys.includes(o.key));
+    const choiceKeys = chosenOpts.map((o) => o.key);
+    onSubmitAnswer(d, {
+      choiceKeys: choiceKeys.length > 0 ? choiceKeys : undefined,
+      optionKey: choiceKeys.length > 0 ? choiceKeys.join(', ') : undefined,
+      optionId: chosenOpts.length === 1 ? chosenOpts[0].id : undefined,
+      label: chosenOpts.length > 0 ? chosenOpts.map((o) => o.label).join(' + ') : undefined,
+      text: trimmed || undefined,
+      pin: false,
+    });
+    setSelectedKeys([]);
+    setFreeform('');
+  };
+
+  return (
+    <article
+      className={`row ${d.blocking ? 'b' : ''} ${isSelected ? 'is-on' : ''}`}
+      onClick={() => onSelectId(d.id)}
+    >
+      <div className="t">
+        <span className="mono clip">
+          {d.host} · {d.repo} · {d.branch}
+        </span>
+        <time>{formatClockElapsed(d.createdAt, nowMs)}</time>
+      </div>
+      <div className="line">
+        {d.lineage.map((node, i) => (
+          <Fragment key={`${node.name}-${i}`}>
+            {i > 0 && <ChevronRight size={10} />}
+            <span>{node.host && i === 0 ? `${node.host} ${node.name}` : node.name}</span>
+          </Fragment>
+        ))}
+      </div>
+      <h3>{d.question}</h3>
+      {d.options.length > 0 && (
+        <div className="qp" role="group" aria-label="Options">
+          {d.options.map((opt) => {
+            const isOn = selectedKeys.includes(opt.key);
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={isOn}
+                className={isOn ? 'is-on' : ''}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectId(d.id);
+                  toggleKey(opt.key);
+                }}
+              >
+                <span className="k">{opt.key}</span>
+                <span className="qp-body">
+                  <span className="qp-label">
+                    {opt.label}
+                    {opt.recommended ? <small> (Rec)</small> : null}
+                  </span>
+                  {opt.description && <span className="qp-desc">{opt.description}</span>}
+                </span>
+                <span className="qp-check" aria-hidden="true">
+                  {isOn && <CheckIcon size={10} style={{ strokeWidth: 3 }} />}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="qp-compose" onClick={(e) => e.stopPropagation()}>
+        <input
+          type="text"
+          aria-label="Add a note or reply"
+          placeholder="Add a note or reply…"
+          value={freeform}
+          onChange={(e) => setFreeform(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && canSend) {
+              e.preventDefault();
+              handleSend();
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="qp-send"
+          disabled={!canSend}
+          onClick={handleSend}
+        >
+          Send Nod
+        </button>
+      </div>
+    </article>
+  );
 }
 
 export function DesktopCockpit({
@@ -69,15 +187,12 @@ export function DesktopCockpit({
   onToggleAgentFilter,
   onClearFilters,
   onSubmitAnswer,
-  onQuickPick,
   onSnooze,
   nowMs,
   wsState,
   allPendingCount,
   blockingCount,
   asyncCount,
-  isDemo,
-  onLoadDemo,
   pushAvailable,
   onEnablePush,
 }: DesktopCockpitProps) {
@@ -90,21 +205,23 @@ export function DesktopCockpit({
     [visibleList, selectedId]
   );
 
-  const [selectedOptionId, setSelectedOptionId] = useState<string>('');
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [freeform, setFreeform] = useState('');
   const [pin, setPin] = useState(true);
   const [pinTtl, setPinTtl] = useState<PinTtl>('forever');
 
   useEffect(() => {
-    if (!activeDecision) {
-      setSelectedOptionId('');
-      setFreeform('');
-      return;
-    }
-    const rec = activeDecision.options.find((o) => o.recommended) ?? activeDecision.options[0];
-    setSelectedOptionId(rec?.id ?? '');
+    setSelectedKeys([]);
     setFreeform('');
   }, [activeDecision?.id]);
+
+  const toggleKey = (key: string) => {
+    setSelectedKeys((curr) =>
+      curr.includes(key) ? curr.filter((k) => k !== key) : [...curr, key]
+    );
+  };
+
+  const canSend = selectedKeys.length > 0 || freeform.trim().length > 0;
 
   const totalAgents = useMemo(
     () => hostGroups.reduce((sum, hg) => sum + hg.agentCount, 0),
@@ -116,28 +233,21 @@ export function DesktopCockpit({
   const recentFour = useMemo(() => answered.slice(0, 4), [answered]);
 
   const handleSend = () => {
-    if (!activeDecision || activeDecision.status !== 'pending') return;
+    if (!activeDecision || activeDecision.status !== 'pending' || !canSend) return;
     const trimmed = freeform.trim();
-    if (trimmed) {
-      onSubmitAnswer(activeDecision, {
-        text: trimmed,
-        pin,
-        pinTtl: pin ? pinTtl : undefined,
-      });
-      setFreeform('');
-      return;
-    }
-    const chosen =
-      activeDecision.options.find((o) => o.id === selectedOptionId) ?? activeDecision.options[0];
-    if (chosen) {
-      onSubmitAnswer(activeDecision, {
-        optionId: chosen.id,
-        optionKey: chosen.key,
-        label: chosen.label,
-        pin,
-        pinTtl: pin ? pinTtl : undefined,
-      });
-    }
+    const chosenOpts = activeDecision.options.filter((o) => selectedKeys.includes(o.key));
+    const choiceKeys = chosenOpts.map((o) => o.key);
+    onSubmitAnswer(activeDecision, {
+      choiceKeys: choiceKeys.length > 0 ? choiceKeys : undefined,
+      optionKey: choiceKeys.length > 0 ? choiceKeys.join(', ') : undefined,
+      optionId: chosenOpts.length === 1 ? chosenOpts[0].id : undefined,
+      label: chosenOpts.length > 0 ? chosenOpts.map((o) => o.label).join(' + ') : undefined,
+      text: trimmed || undefined,
+      pin,
+      pinTtl: pin ? pinTtl : undefined,
+    });
+    setSelectedKeys([]);
+    setFreeform('');
   };
 
   const openFirstLink = (d: Decision) => {
@@ -201,8 +311,7 @@ export function DesktopCockpit({
         const opt = activeDecision.options[idx];
         if (opt) {
           e.preventDefault();
-          setSelectedOptionId(opt.id);
-          setFreeform('');
+          toggleKey(opt.key);
         }
         return;
       }
@@ -441,7 +550,7 @@ export function DesktopCockpit({
                     ? 'Answered decisions will appear here.'
                     : 'No agents waiting for a nod right now.'}
               </p>
-              {searchQuery || activeHostFilter || activeAgentFilter ? (
+              {(searchQuery || activeHostFilter || activeAgentFilter) && (
                 <button
                   type="button"
                   className="btn-ghost"
@@ -452,13 +561,6 @@ export function DesktopCockpit({
                 >
                   Clear filters
                 </button>
-              ) : (
-                !isDemo &&
-                nav !== 'log' && (
-                  <button type="button" className="btn-ghost" onClick={onLoadDemo}>
-                    Load demo data
-                  </button>
-                )
               )}
             </div>
           ) : nav === 'log' ? (
@@ -485,7 +587,9 @@ export function DesktopCockpit({
                     <span className="clip">
                       {isFreeform
                         ? `“${d.answer?.text}”`
-                        : d.answer?.label || d.answer?.text || 'Answered'}
+                        : [d.answer?.label || d.answer?.optionKey || 'Answered', d.answer?.text ? `“${d.answer.text}”` : '']
+                            .filter(Boolean)
+                            .join(' · ')}
                     </span>
                     <span className="res num" style={{ marginLeft: 'auto', fontSize: 11.5 }}>
                       {formatResumed(d.resumedMs)}
@@ -495,54 +599,16 @@ export function DesktopCockpit({
               );
             })
           ) : (
-            visibleList.map((d) => {
-              const isSelected = d.id === activeDecision?.id;
-              const isApprove = d.kind === 'approve';
-              return (
-                <article
-                  key={d.id}
-                  className={`row ${d.blocking ? 'b' : ''} ${isSelected ? 'is-on' : ''}`}
-                  onClick={() => onSelectId(d.id)}
-                >
-                  <div className="t">
-                    <span className="mono clip">
-                      {d.host} · {d.repo} · {d.branch}
-                    </span>
-                    <time>{formatClockElapsed(d.createdAt, nowMs)}</time>
-                  </div>
-                  <div className="line">
-                    {d.lineage.map((node, i) => (
-                      <Fragment key={`${node.name}-${i}`}>
-                        {i > 0 && <ChevronRight size={10} />}
-                        <span>{node.host && i === 0 ? `${node.host} ${node.name}` : node.name}</span>
-                      </Fragment>
-                    ))}
-                  </div>
-                  <h3 className="clip">{d.question}</h3>
-                  {d.options.length > 0 && (
-                    <div className="qp">
-                      {d.options.slice(0, 3).map((opt, idx) => {
-                        const isPri = d.blocking && (opt.recommended || idx === 0);
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            className={isPri ? 'p' : ''}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onQuickPick(d, opt.id, opt.key, opt.label);
-                            }}
-                          >
-                            {!isApprove && <i>{opt.key}</i>}
-                            {opt.shortLabel || opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </article>
-              );
-            })
+            visibleList.map((d) => (
+              <DesktopQueueCard
+                key={d.id}
+                decision={d}
+                isSelected={d.id === activeDecision?.id}
+                nowMs={nowMs}
+                onSelectId={onSelectId}
+                onSubmitAnswer={onSubmitAnswer}
+              />
+            ))
           )}
         </div>
       </section>
@@ -556,11 +622,6 @@ export function DesktopCockpit({
             <p>
               Connected to live nod stream ({wsState}). Decisions will appear here in real time.
             </p>
-            {!isDemo && (
-              <button type="button" className="btn-ghost" onClick={onLoadDemo}>
-                Load demo data
-              </button>
-            )}
           </div>
         ) : (
           <>
@@ -673,7 +734,9 @@ export function DesktopCockpit({
                         )}
                       </span>
                       <span>
-                        {activeDecision.answer?.label || activeDecision.answer?.text || 'Answered'}
+                        {[activeDecision.answer?.label || activeDecision.answer?.optionKey, activeDecision.answer?.text ? `“${activeDecision.answer.text}”` : '']
+                          .filter(Boolean)
+                          .join(' · ') || 'Answered'}
                       </span>
                       <span className="res num" style={{ marginLeft: 'auto' }}>
                         {formatResumed(activeDecision.resumedMs)}
@@ -694,26 +757,26 @@ export function DesktopCockpit({
                 ) : (
                   <>
                     {activeDecision.options.length > 0 && (
-                      <div className="ol" role="radiogroup" aria-label="Options">
+                      <div className="ol" role="group" aria-label="Options">
                         {activeDecision.options.map((opt, idx) => {
-                          const isOn = selectedOptionId === opt.id && !freeform.trim();
+                          const isOn = selectedKeys.includes(opt.key);
                           return (
                             <button
                               key={opt.id}
                               type="button"
-                              role="radio"
-                              aria-checked={isOn}
+                              aria-pressed={isOn}
                               className={isOn ? 'is-on' : ''}
-                              onClick={() => {
-                                setSelectedOptionId(opt.id);
-                                setFreeform('');
-                              }}
+                              onClick={() => toggleKey(opt.key)}
                             >
                               <kbd>{idx + 1}</kbd>
                               <span className="k">{opt.key}</span>
-                              <strong>{opt.label}</strong>
-                              <p className="clip">{opt.description || ''}</p>
-                              {opt.recommended && <span className="rec">Recommended</span>}
+                              <span className="ol-body">
+                                <strong>
+                                  {opt.label}
+                                  {opt.recommended && <span className="rec">Recommended</span>}
+                                </strong>
+                                {opt.description && <p>{opt.description}</p>}
+                              </span>
                               <span className="radio">
                                 {isOn && <CheckIcon size={10} style={{ strokeWidth: 3 }} />}
                               </span>
@@ -727,8 +790,8 @@ export function DesktopCockpit({
                       <div className="a">
                         <input
                           ref={freeformRef}
-                          aria-label="Reply"
-                          placeholder="Or tell the agent something else…"
+                          aria-label="Add a note or reply"
+                          placeholder="Add a note or reply…"
                           value={freeform}
                           onChange={(e) => setFreeform(e.target.value)}
                         />
@@ -764,7 +827,7 @@ export function DesktopCockpit({
                           type="button"
                           className="send"
                           onClick={handleSend}
-                          disabled={!freeform.trim() && !selectedOptionId}
+                          disabled={!canSend}
                         >
                           Send Nod
                           <span className="sc">

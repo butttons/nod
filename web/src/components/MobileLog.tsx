@@ -80,7 +80,9 @@ export function MobileLog({ answered }: MobileLogProps) {
                       <span className="clip">
                         {isFreeform
                           ? `“${d.answer?.text}”`
-                          : d.answer?.label || d.answer?.text || 'Answered'}
+                          : [d.answer?.label || d.answer?.optionKey || 'Answered', d.answer?.text ? `“${d.answer.text}”` : '']
+                              .filter(Boolean)
+                              .join(' · ')}
                       </span>
                     </div>
                     <div className="log-foot">
